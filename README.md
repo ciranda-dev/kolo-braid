@@ -216,8 +216,9 @@ Experimental. The API may change before v1.0.0.
 
 Tested with unit, property and fuzz tests, bounded model checks of settlement and membership (`scripts/modelcheck.sh`),
 which cover only the sizes they enumerate and are not a proof for any size, and scenarios with several processes on one
-Mac, on 127.0.0.1 only. It has not been tested over a real network or through NATs. The Linux and Windows builds were vetted,
-not run. The full test run and the race detector run (`go test -race`) on the root package, `internal/dag`, `internal/settle`
+Mac, on 127.0.0.1 only. It has not been tested over a real network or through NATs. `go vet` and `go test` pass on macOS,
+Linux and Windows, arm64 and x64, with `go test -race` on macOS, Linux arm64 and Windows x64; Windows x64 ran emulated on
+Windows on Arm (2026-12-09). The full test run and the race detector run (`go test -race`) on the root package, `internal/dag`, `internal/settle`
 and `kv` passed on 2026-11-18; CI runs only when started by hand. The kv network tests (`go test -race -count=20 -run TestKV ./kv`) passed on 2026-11-22.
 
 Settlement keeps one round mark per settler per round of the current settler config, until the config changes: 16 bytes

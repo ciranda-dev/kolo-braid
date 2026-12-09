@@ -141,4 +141,4 @@ the local bounds by setting them in `Options.Limits`.
 - Bounded model checks of settlement and membership (`scripts/modelcheck.sh`). They cover only the sizes they enumerate (up
   to 7 seats and 3 members) and are not a proof for any size; no group above 7 seats was model checked.
 - Scenarios with several processes on one Mac, on 127.0.0.1 only. Nothing was tested over a real network or through NATs.
-- The Linux and Windows builds were vetted, not run.
+- `go vet` and `go test` pass on macOS, Linux and Windows, arm64 and x64, with `go test -race` on macOS, Linux arm64 and Windows x64; Windows x64 ran emulated on Windows on Arm.
