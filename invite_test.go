@@ -246,6 +246,23 @@ func ownLen(p *peer) uint64 {
 	return p.b.own.Len()
 }
 
+// appendedOnlyPulses reports whether p appended nothing since before but plain pulses, which a seat writes on its own.
+func appendedOnlyPulses(t testing.TB, p *peer, before uint64) bool {
+	t.Helper()
+	p.b.mu.Lock()
+	defer p.b.mu.Unlock()
+	for i := before; i < p.b.own.Len(); i++ {
+		nd, err := p.b.readEntry(p.b.meta.OwnStrand, i, entryIDOf(mustRecord(t, p, i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body, ok := nd.dec.(pulseBody); nd.bad || !ok || body.Readiness != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func rolesOf(t testing.TB, b *Braid, k ed25519.PublicKey) (Role, bool) {
 	s := b.Settled()
 	defer s.Close()
@@ -321,7 +338,7 @@ func TestInviteThreeMembers(t *testing.T) {
 	if _, err := h.redeem(late.p.id, code, late.req, 0); !errors.Is(err, invite.ErrUsedUp) {
 		t.Fatalf("fourth redeem: %v", err)
 	}
-	if ownLen(f) != before || len(h.decisions()) != 3 {
+	if !appendedOnlyPulses(t, f, before) || len(h.decisions()) != 3 {
 		t.Fatal("a used-up invite appended an entry")
 	}
 
@@ -416,7 +433,7 @@ func TestInviteDenyAppendsNothing(t *testing.T) {
 			t.Fatalf("%s: decision %+v", tc.name, d)
 		}
 	}
-	if ownLen(f) != before {
+	if !appendedOnlyPulses(t, f, before) {
 		t.Fatal("a denied request appended an entry")
 	}
 	if s := h.in.Stats(); s.Denied != 3 || s.Accepted != 1 {
@@ -594,7 +611,7 @@ func TestInviteReplay(t *testing.T) {
 	if err != nil || !bytes.Equal(w1, w2) {
 		t.Fatalf("asking again: %v, same welcome %v", err, bytes.Equal(w1, w2))
 	}
-	if ownLen(f) != before || len(h.decisions()) != 1 {
+	if !appendedOnlyPulses(t, f, before) || len(h.decisions()) != 1 {
 		t.Fatal("asking again appended an entry")
 	}
 	if _, err := c.j.Complete(ctx10(t), w2); !errors.Is(err, ErrInvalidArgument) {
@@ -619,7 +636,7 @@ func TestInviteReplay(t *testing.T) {
 }
 
 // TestInviteByRemovedOrPlainMember: an admin that holds its own removal refuses to admit (ErrRemoved), and a member that is not
-// an admin refuses too (ErrNotAdmin); both deny and append nothing.
+// an admin refuses too (ErrNotAdmin); both deny and append nothing but the pulses a seat writes on its own.
 func TestInviteByRemovedOrPlainMember(t *testing.T) {
 	m := newMesh(t)
 	ps := grow(t, m, 4)
@@ -633,11 +650,15 @@ func TestInviteByRemovedOrPlainMember(t *testing.T) {
 	hp := newHost(t, plain, nil)
 	code, _ := hp.create(&invite.CreateOptions{Manual: true})
 	x := newCandidate(t, "x", nil)
+	beforePlain := ownLen(plain)
 	if _, err := hp.redeem(x.p.id, code, x.req, 0); !errors.Is(err, invite.ErrDenied) {
 		t.Fatalf("invite of a plain member: %v", err)
 	}
 	if d := hp.waitDecision(1); !errors.Is(d.admit, ErrNotAdmin) {
 		t.Fatalf("decision %+v", d)
+	}
+	if !appendedOnlyPulses(t, plain, beforePlain) {
+		t.Fatal("a plain member appended an entry")
 	}
 
 	ha := newHost(t, a, nil)
@@ -657,7 +678,8 @@ func TestInviteByRemovedOrPlainMember(t *testing.T) {
 	if d := ha.waitDecision(1); !errors.Is(d.admit, ErrRemoved) {
 		t.Fatalf("decision %+v", d)
 	}
-	if ownLen(a) != before {
+	// its seat counts until a config without it activates, so it may still pulse
+	if !appendedOnlyPulses(t, a, before) {
 		t.Fatal("a removed admin appended an entry")
 	}
 }
@@ -884,7 +906,7 @@ func TestInviteOversized(t *testing.T) {
 	if _, err := small.redeem(d.p.id, code, r2, 0); !errors.Is(err, invite.ErrTooLarge) {
 		t.Fatalf("data over the inviter's bound: %v", err)
 	}
-	if len(small.decisions()) != 0 || ownLen(f) != before {
+	if len(small.decisions()) != 0 || !appendedOnlyPulses(t, f, before) {
 		t.Fatal("a request over the data bound reached Admit")
 	}
 }
