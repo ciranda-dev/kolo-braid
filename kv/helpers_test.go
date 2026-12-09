@@ -64,6 +64,8 @@ func newCluster(t *testing.T, sp spec) *cluster {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &cluster{t: t, ctx: ctx, links: map[[2]int][]*link{}}
+	// made before the cleanup below so it is removed after the stores close: Windows cannot delete an open file
+	dir := t.TempDir()
 	t.Cleanup(func() {
 		cancel()
 		c.cutAll()
@@ -84,7 +86,7 @@ func newCluster(t *testing.T, sp spec) *cluster {
 		}
 		m := &member{id: id}
 		if i == sp.pebble && i != 0 {
-			m.dir = filepath.Join(t.TempDir(), "pebble")
+			m.dir = filepath.Join(dir, "pebble")
 			if m.db, err = kolostore.OpenPebble(m.dir); err != nil {
 				t.Fatal(err)
 			}
